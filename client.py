@@ -16,6 +16,7 @@ class MarketPrice:
     series_ticker: str
     title: str
     yes_ask: int  # cents, 1-99; 0 means no ask available
+    yes_bid: int  # cents, 1-99; 0 means no bid available
 
 
 class _ApiKeyAuth(AuthBase):
@@ -77,14 +78,16 @@ class KalshiClient:
             data = resp.json()
 
             for m in data.get("markets", []):
-                yes_ask = m.get("yes_ask")
-                if yes_ask is None or int(yes_ask) <= 0:
+                yes_ask = int(m.get("yes_ask") or 0)
+                yes_bid = int(m.get("yes_bid") or 0)
+                if yes_ask <= 0 and yes_bid <= 0:
                     continue
                 markets.append(MarketPrice(
                     ticker=m["ticker"],
                     series_ticker=m.get("series_ticker", ""),
                     title=m.get("title", m["ticker"]),
-                    yes_ask=int(yes_ask),
+                    yes_ask=yes_ask,
+                    yes_bid=yes_bid,
                 ))
 
             cursor = data.get("cursor")
@@ -93,14 +96,15 @@ class KalshiClient:
 
         return markets
 
-    def place_order(self, ticker: str, price_cents: int, count: int) -> dict:
+    def place_order(self, ticker: str, price_cents: int, count: int, side: str = "yes") -> dict:
+        price_key = "yes_price" if side == "yes" else "no_price"
         resp = self.session.post(f"{config.BASE_URL}/portfolio/orders", json={
             "ticker": ticker,
             "client_order_id": str(uuid.uuid4()),
             "action": "buy",
-            "side": "yes",
+            "side": side,
             "type": "limit",
-            "yes_price": price_cents,
+            price_key: price_cents,
             "count": count,
             "time_in_force": "fill_or_kill",
         })
